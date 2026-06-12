@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blur"
+version = "0.1.0"
+description = "Automatically blur faces of people who haven't opted in to being recorded"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "opencv-python-headless>=4.8",
+]
+
+[project.optional-dependencies]
+ml = [
+    "insightface>=0.7",
+    "onnxruntime>=1.16",
+]
+dev = [
+    "pytest>=7.4",
+]
+
+[project.scripts]
+blur = "blur.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["blur*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "ml: tests requiring insightface models (deselect with '-m \"not ml\"')",
+]
