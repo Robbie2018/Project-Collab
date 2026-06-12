@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
     "opencv-python-headless>=4.8",
+    "imageio-ffmpeg>=0.4",  # bundled ffmpeg: re-encode outputs to browser-playable H.264
 ]
 
 [project.optional-dependencies]

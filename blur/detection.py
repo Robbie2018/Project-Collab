@@ -59,6 +59,52 @@ class InsightFaceDetector:
         return out
 
 
+class OpenCVHaarDetector:
+    """Detection-only fallback using OpenCV's bundled Haar cascade.
+
+    No extra installs, no model downloads — but NO embeddings, so every face
+    is treated as unmatched and blurred (fail closed). Useful for
+    blur-everyone mode and for environments where insightface isn't available.
+    Haar is frontal-face only and misses profiles; do not rely on it for the
+    real product path.
+    """
+
+    def __init__(self, min_size_frac: float = 0.05) -> None:
+        import cv2
+
+        self._cv2 = cv2
+        path = cv2.data.haarcascades + "haarcascade_frontalface_alt2.xml"
+        self._cascade = cv2.CascadeClassifier(path)
+        if self._cascade.empty():
+            raise RuntimeError(f"failed to load Haar cascade from {path}")
+        self._min_size_frac = min_size_frac
+
+    def detect(self, frame_bgr: np.ndarray) -> list[DetectedFace]:
+        cv2 = self._cv2
+        gray = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2GRAY)
+        h, w = gray.shape
+        min_dim = int(min(h, w) * self._min_size_frac)
+        rects = self._cascade.detectMultiScale(
+            gray, scaleFactor=1.05, minNeighbors=4, minSize=(min_dim, min_dim)
+        )
+        return [
+            DetectedFace(
+                bbox=BBox(x1=int(x), y1=int(y), x2=int(x + bw), y2=int(y + bh)),
+                embedding=None,  # no recognition -> always blurred
+                detection_score=1.0,
+            )
+            for (x, y, bw, bh) in rects
+        ]
+
+
+def make_detector(kind: str = "insightface") -> FaceDetector:
+    if kind == "insightface":
+        return InsightFaceDetector()
+    if kind == "opencv":
+        return OpenCVHaarDetector()
+    raise ValueError(f"unknown detector: {kind!r} (use 'insightface' or 'opencv')")
+
+
 def embed_image(detector: FaceDetector, image_bgr: np.ndarray) -> np.ndarray:
     """Enrollment helper: expect exactly one face in the image, return its embedding."""
     faces = detector.detect(image_bgr)

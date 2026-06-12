@@ -12,9 +12,21 @@ The core privacy policy is **fail closed**: every detected face starts blurred, 
 
 ## Install
 
+With [uv](https://docs.astral.sh/uv/) (recommended):
+
 ```bash
-pip install -e ".[dev]"        # core + tests (numpy, opencv, pytest)
-pip install -e ".[ml,dev]"     # + insightface/onnxruntime for real detection
+uv sync --extra dev            # core + tests (numpy, opencv, pytest)
+uv sync --extra ml --extra dev # + insightface/onnxruntime for real detection
+```
+
+The project pins Python 3.12 via `.python-version` (uv installs it automatically). Recent onnxruntime releases don't ship wheels for Python ≤3.10, so don't force an older interpreter.
+
+Then prefix commands with `uv run`, e.g. `uv run pytest`, `uv run blur process in.mp4 out.mp4`.
+
+Plain pip also works:
+
+```bash
+pip install -e ".[ml,dev]"
 ```
 
 The ML stack is InsightFace's `buffalo_l` pack (RetinaFace detection + ArcFace 512-d embeddings, CPU ONNX). Models (~300 MB) download automatically on first run.
@@ -36,6 +48,10 @@ blur optout alice
 
 # List enrolled users
 blur users
+
+# Or do all of the above from a local web UI (toggle opt-ins, tweak
+# threshold/streak sliders, run videos, compare original vs processed)
+blur ui          # → http://localhost:7860
 ```
 
 ## Module map
@@ -68,6 +84,8 @@ Strategy, by layer:
 4. **Real-model threshold tuning:** `scripts/eval_threshold.py` runs against LFW (or any `person/images` directory) and prints FAR/TAR per threshold. Pick the lowest threshold with FAR = 0 plus margin; default is a conservative 0.45.
 
 Known limitation: the guarantee covers *detected* faces. Detector recall on tiny/profile/occluded faces is measured separately with the real model — not provable from synthetic fixtures.
+
+Field finding (first real-footage test, 2026-06): on a backlit, close-range, downward-tilted walking selfie, RetinaFace detected the subject in only 165/282 frames and best-match similarity vs clean selfie enrollment peaked at 0.27 (threshold 0.45) — the subject stayed blurred despite being enrolled. Same-person similarity across two clean selfies was 0.54. Conclusion: detector recall and enrollment/footage domain gap are the binding constraints, not matching accuracy. Fail-closed handled it correctly (over-blur, zero leaks). Representative footage (faces at 1–5 m, ambient light — i.e. what glasses actually see) is required for meaningful accuracy numbers, and enrollment should capture varied angles/lighting, Face ID-style.
 
 ## Demo without real faces
 

@@ -45,12 +45,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_process.add_argument("--threshold", type=float, default=None, help="Match threshold")
     p_process.add_argument("--streak", type=int, default=None, help="Frames to clear a track")
     p_process.add_argument("--debug", action="store_true", help="Draw boxes and labels")
+    p_process.add_argument(
+        "--detector", choices=["insightface", "opencv"], default="insightface",
+        help="opencv = detection-only fallback: no recognition, EVERY face blurred",
+    )
     _add_db_arg(p_process)
 
     p_users = sub.add_parser("users", help="List enrolled users")
     _add_db_arg(p_users)
 
+    p_ui = sub.add_parser("ui", help="Launch the local web UI")
+    p_ui.add_argument("--port", type=int, default=7860)
+    _add_db_arg(p_ui)
+
     return parser
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    from .webui import run
+
+    run(args.db, args.port)
+    return 0
 
 
 def cmd_enroll(args: argparse.Namespace) -> int:
@@ -95,7 +110,7 @@ def cmd_optout(args: argparse.Namespace) -> int:
 
 def cmd_process(args: argparse.Namespace) -> int:
     from .decision import DecisionConfig
-    from .detection import InsightFaceDetector
+    from .detection import make_detector
     from .matching import Matcher
     from .pipeline import BlurPipeline
     from .storage import SQLiteUserStore
@@ -112,22 +127,31 @@ def cmd_process(args: argparse.Namespace) -> int:
     if args.streak is not None:
         config.clear_streak = args.streak
 
-    n_enrolled = len(store.opted_in_users())
-    print(f"{n_enrolled} opted-in user(s) enrolled; everyone else gets blurred")
+    if args.detector == "opencv":
+        print("opencv detector: detection only — EVERY face will be blurred")
+    else:
+        n_enrolled = len(store.opted_in_users())
+        print(f"{n_enrolled} opted-in user(s) enrolled; everyone else gets blurred")
     print("loading face models...")
     pipeline = BlurPipeline(
-        detector=InsightFaceDetector(),
+        detector=make_detector(args.detector),
         matcher=matcher,
         decision_config=config,
         debug=args.debug,
     )
     print(f"processing {args.input} -> {args.output}")
     stats = pipeline.process_video(args.input, args.output, progress=True)
+    from .encode import reencode_h264
+
+    reencode_h264(args.output)
     print(
         f"done: {stats.frames} frames, "
         f"{stats.total_blurred} face-frames blurred, "
         f"{stats.total_cleared} face-frames cleared"
     )
+    if args.detector != "opencv":
+        print(stats.similarity_summary())
+        print(f"(match threshold: {config.match_threshold}, clear streak: {config.clear_streak})")
     return 0
 
 
@@ -157,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         "optout": cmd_optout,
         "process": cmd_process,
         "users": cmd_users,
+        "ui": cmd_ui,
     }
     return handlers[args.command](args)
 

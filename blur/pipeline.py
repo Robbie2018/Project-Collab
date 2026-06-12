@@ -21,6 +21,7 @@ class FrameStats:
     faces_detected: int = 0
     faces_blurred: int = 0
     faces_cleared: int = 0
+    best_similarity: float = 0.0  # highest match similarity among this frame's faces
 
 
 @dataclass
@@ -35,6 +36,17 @@ class PipelineStats:
     @property
     def total_cleared(self) -> int:
         return sum(f.faces_cleared for f in self.per_frame)
+
+    @property
+    def max_similarity(self) -> float:
+        return max((f.best_similarity for f in self.per_frame), default=0.0)
+
+    def similarity_summary(self) -> str:
+        sims = sorted(f.best_similarity for f in self.per_frame if f.faces_detected)
+        if not sims:
+            return "no faces detected"
+        mid = sims[len(sims) // 2]
+        return f"best-match similarity per frame: max={sims[-1]:.3f} median={mid:.3f} min={sims[0]:.3f}"
 
 
 class BlurPipeline:
@@ -65,7 +77,10 @@ class BlurPipeline:
         ]
         tracks = tracker.update(detections, matches)
 
-        stats = FrameStats(faces_detected=len(detections))
+        stats = FrameStats(
+            faces_detected=len(detections),
+            best_similarity=max((m.similarity for m in matches if m), default=0.0),
+        )
         for track in tracks:
             if track.state.should_blur:
                 blur_region(frame, track.bbox, self.blur_margin)
@@ -81,6 +96,7 @@ class BlurPipeline:
         input_path: str | Path,
         output_path: str | Path,
         progress: bool = False,
+        on_progress=None,  # optional callback(frame_idx, total_frames)
     ) -> PipelineStats:
         cap = cv2.VideoCapture(str(input_path))
         if not cap.isOpened():
@@ -110,6 +126,8 @@ class BlurPipeline:
                 if progress and stats.frames % 30 == 0:
                     pct = f" ({100 * stats.frames // total}%)" if total > 0 else ""
                     print(f"  frame {stats.frames}/{total or '?'}{pct}")
+                if on_progress is not None and stats.frames % 5 == 0:
+                    on_progress(stats.frames, total)
         finally:
             cap.release()
             writer.release()

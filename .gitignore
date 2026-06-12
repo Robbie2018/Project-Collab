@@ -3,5 +3,10 @@ __pycache__/
 .pytest_cache/
 *.db
 demo_*.mp4
+testdata/
+ui_outputs/
+walk_*.mp4
+dad_test*.mp4
 demo_frame_*.png
 .venv/
+.DS_Store
