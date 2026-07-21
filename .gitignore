@@ -10,3 +10,6 @@ dad_test*.mp4
 demo_frame_*.png
 .venv/
 .DS_Store
+French_Learner/venv/
+French_Learner/.env
+.env
